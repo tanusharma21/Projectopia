@@ -1,10 +1,5 @@
 [build]
-# Install deps for both, then build the React frontend with Vite
 buildCommand = "npm install --prefix backend && npm install --prefix frontend && npm run build --prefix frontend"
 
 [deploy]
-# Express serves both the API (/api/*) and the built React files
 startCommand = "node backend/src/server.js"
-
-[environment]
-NIXPACKS_NODE_VERSION = "20"
