@@ -3,3 +3,6 @@ buildCommand = "npm install --prefix backend && npm install --legacy-peer-deps -
 
 [deploy]
 startCommand = "npm start --prefix backend"
+
+[environment]
+NIXPACKS_NODE_VERSION = "20"
