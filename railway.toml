@@ -3,3 +3,6 @@ buildCommand = "npm install --prefix backend && npm install --prefix frontend &&
 
 [deploy]
 startCommand = "node backend/src/server.js"
+
+[build.env]
+NODE_ENV = "development"
