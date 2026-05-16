@@ -72,12 +72,7 @@ app.get('/api/dashboard', auth, async (req, res) => {
 });
 
 app.get('/api/projects', auth, async (req, res) => {
-  let projects;
-  if (req.user.role === 'Admin') {
-    projects = await all(`SELECT p.*, u.name as owner_name FROM projects p LEFT JOIN users u ON u.id=p.created_by ORDER BY p.created_at DESC`);
-  } else {
-    projects = await all(`SELECT p.*, u.name as owner_name FROM projects p JOIN project_members pm ON pm.project_id=p.id LEFT JOIN users u ON u.id=p.created_by WHERE pm.user_id=? ORDER BY p.created_at DESC`, [req.user.id]);
-  }
+  const projects = await all(`SELECT p.*, u.name as owner_name FROM projects p LEFT JOIN users u ON u.id=p.created_by ORDER BY p.created_at DESC`);
   res.json(projects);
 });
 
@@ -85,7 +80,8 @@ app.post('/api/projects', auth, adminOnly, async (req, res) => {
   const { name, description, deadline, status, memberIds = [] } = req.body;
   if (!name) return res.status(400).json({ message: 'Project name is required.' });
   const result = await run('INSERT INTO projects (name,description,deadline,status,created_by) VALUES (?,?,?,?,?)', [name.trim(), description || '', deadline || null, status || 'Active', req.user.id]);
-  const uniqueIds = [...new Set([req.user.id, ...memberIds.map(Number).filter(Boolean)])];
+  const allUsers = await all('SELECT id FROM users');
+const uniqueIds = [...new Set([req.user.id, ...allUsers.map(u => u.id)])];
   for (const id of uniqueIds) await run('INSERT OR IGNORE INTO project_members (project_id,user_id) VALUES (?,?)', [result.id, id]);
   const project = await get('SELECT * FROM projects WHERE id=?', [result.id]);
   res.status(201).json(project);
@@ -106,9 +102,7 @@ app.delete('/api/projects/:id', auth, adminOnly, async (req, res) => {
 });
 
 app.get('/api/tasks', auth, async (req, res) => {
-  const tasks = req.user.role === 'Admin'
-    ? await all(`SELECT t.*, p.name as project_name, u.name as assignee_name FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN users u ON u.id=t.assigned_to ORDER BY t.created_at DESC`)
-    : await all(`SELECT t.*, p.name as project_name, u.name as assignee_name FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN users u ON u.id=t.assigned_to WHERE t.assigned_to=? ORDER BY t.created_at DESC`, [req.user.id]);
+  const tasks = await all(`SELECT t.*, p.name as project_name, u.name as assignee_name FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN users u ON u.id=t.assigned_to ORDER BY t.created_at DESC`);
   res.json(tasks);
 });
 
