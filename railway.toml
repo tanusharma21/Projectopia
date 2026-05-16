@@ -1,5 +1,5 @@
 [build]
-buildCommand = "cd backend && npm install && cd ../frontend && npm install && npm run build && cd .."
+buildCommand = "cd backend && npm install && cd ../frontend && npm install --include=dev && npm run build"
 
 [deploy]
 startCommand = "node backend/src/server.js"
