@@ -3,9 +3,16 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
-  // 'base' defaults to '/' which is correct for Railway
+  server: {
+    proxy: {
+      '/api': {
+        target: 'http://localhost:5000',
+        changeOrigin: true
+      }
+    }
+  },
   build: {
-    outDir: 'dist',       // Express serves from frontend/dist
+    outDir: 'dist',
     emptyOutDir: true
   }
 })
