@@ -1,5 +1,5 @@
 [build]
-buildCommand = "NODE_ENV=development npm install --prefix backend && NODE_ENV=development npm install --prefix frontend && npm run build --prefix frontend"
+buildCommand = "npm install --prefix backend --include=dev && npm install --prefix frontend --include=dev && npm run build --prefix frontend"
 
 [deploy]
 startCommand = "node backend/src/server.js"
