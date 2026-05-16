@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Briefcase, CheckCircle, Clock, FolderKanban, LogOut, Shield, Users } from 'lucide-react';
 import './styles.css';
 
-const API = import.meta.env.VITE_API_URL || 'https://task-team-manager-production-97cb.up.railway.app/api';
+const API = '/api';
 const statuses = ['Todo', 'In Progress', 'Done'];
 const priorities = ['Low', 'Medium', 'High'];
 

@@ -6,17 +6,13 @@ import jwt from 'jsonwebtoken';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-app.use(express.static(path.join(__dirname, '../../frontend/dist')));
-app.get('*', (_req, res) => {
-  res.sendFile(path.join(__dirname, '../../frontend/dist/index.html'));
-});
 import { initDb, run, get, all } from './db.js';
 import { auth, adminOnly } from './middleware.js';
 
-const app = express();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();  // ← must come FIRST before any app.use()
 
 const PORT = process.env.PORT || 5000;
 const JWT_SECRET = process.env.JWT_SECRET || 'projectopia_secret';
@@ -25,14 +21,14 @@ const ACCESS_CODE = process.env.ACCESS_CODE || 'PROJECTOPIA-2026';
 app.use(cors());
 app.use(express.json());
 
+// ── Serve built React frontend (from vite build output) ──────────────────────
+const frontendDist = path.join(__dirname, '../../frontend/dist');
+app.use(express.static(frontendDist));
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
 const signToken = (user) =>
   jwt.sign(
-    {
-      id: user.id,
-      role: user.role,
-      name: user.name,
-      email: user.email
-    },
+    { id: user.id, role: user.role, name: user.name, email: user.email },
     JWT_SECRET,
     { expiresIn: '2d' }
   );
@@ -46,81 +42,42 @@ const publicUser = (u) => ({
   staff_id: u.staff_id
 });
 
-// Root route for Railway browser check
-app.get('/', (_req, res) => {
-  res.send('Projectopia backend is running successfully');
-});
+// ── Health ────────────────────────────────────────────────────────────────────
+app.get('/api/health', (_req, res) => res.json({ status: 'ok', app: 'Projectopia' }));
 
-// Health route for API testing
-app.get('/api/health', (_req, res) => {
-  res.json({
-    status: 'ok',
-    app: 'Projectopia'
-  });
-});
-
+// ── Auth ──────────────────────────────────────────────────────────────────────
 app.post('/api/auth/signup', async (req, res) => {
   try {
-    const {
-      name,
-      email,
-      password,
-      role,
-      employmentType,
-      staffId,
-      accessCode
-    } = req.body;
+    const { name, email, password, role, employmentType, staffId, accessCode } = req.body;
 
-    if (!name || !email || !password || !role || !employmentType || !staffId || !accessCode) {
+    if (!name || !email || !password || !role || !employmentType || !staffId || !accessCode)
       return res.status(400).json({ message: 'All signup fields are required.' });
-    }
 
-    if (accessCode !== ACCESS_CODE) {
-      return res.status(403).json({
-        message: 'Only authorized employees and interns can create an account.'
-      });
-    }
+    if (accessCode !== ACCESS_CODE)
+      return res.status(403).json({ message: 'Only authorized employees and interns can create an account.' });
 
-    if (!['Admin', 'Member'].includes(role)) {
+    if (!['Admin', 'Member'].includes(role))
       return res.status(400).json({ message: 'Invalid role selected.' });
-    }
 
-    if (!['Employee', 'Intern'].includes(employmentType)) {
+    if (!['Employee', 'Intern'].includes(employmentType))
       return res.status(400).json({ message: 'Only employees and interns can register.' });
-    }
 
-    if (password.length < 6) {
+    if (password.length < 6)
       return res.status(400).json({ message: 'Password must be at least 6 characters.' });
-    }
 
     const hashed = await bcrypt.hash(password, 10);
 
     const result = await run(
       `INSERT INTO users (name, email, password, role, employment_type, staff_id)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [
-        name.trim(),
-        email.toLowerCase().trim(),
-        hashed,
-        role,
-        employmentType,
-        staffId.trim()
-      ]
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [name.trim(), email.toLowerCase().trim(), hashed, role, employmentType, staffId.trim()]
     );
 
-    const user = await get('SELECT * FROM users WHERE id = ?', [result.id]);
-
-    res.status(201).json({
-      token: signToken(user),
-      user: publicUser(user)
-    });
+    const user = await get('SELECT * FROM users WHERE id = $1', [result.id]);
+    res.status(201).json({ token: signToken(user), user: publicUser(user) });
   } catch (err) {
-    if (err.message && err.message.includes('UNIQUE')) {
-      return res.status(409).json({
-        message: 'An account with this email already exists.'
-      });
-    }
-
+    if (err.message && err.message.includes('unique') || err.code === '23505')
+      return res.status(409).json({ message: 'An account with this email already exists.' });
     console.error('Signup error:', err);
     res.status(500).json({ message: 'Signup failed.' });
   }
@@ -129,36 +86,27 @@ app.post('/api/auth/signup', async (req, res) => {
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;
-
-    if (!email || !password) {
+    if (!email || !password)
       return res.status(400).json({ message: 'Email and password are required.' });
-    }
 
-    const user = await get(
-      'SELECT * FROM users WHERE email = ?',
-      [email.toLowerCase().trim()]
-    );
+    const user = await get('SELECT * FROM users WHERE email = $1', [email.toLowerCase().trim()]);
 
-    if (!user || !(await bcrypt.compare(password, user.password))) {
+    if (!user || !(await bcrypt.compare(password, user.password)))
       return res.status(401).json({ message: 'Invalid email or password.' });
-    }
 
-    res.json({
-      token: signToken(user),
-      user: publicUser(user)
-    });
+    res.json({ token: signToken(user), user: publicUser(user) });
   } catch (err) {
     console.error('Login error:', err);
     res.status(500).json({ message: 'Login failed.' });
   }
 });
 
+// ── Users ─────────────────────────────────────────────────────────────────────
 app.get('/api/users', auth, async (_req, res) => {
   try {
     const users = await all(
       'SELECT id, name, email, role, employment_type, staff_id FROM users ORDER BY name'
     );
-
     res.json(users);
   } catch (err) {
     console.error('Users fetch error:', err);
@@ -166,16 +114,15 @@ app.get('/api/users', auth, async (_req, res) => {
   }
 });
 
+// ── Dashboard ─────────────────────────────────────────────────────────────────
 app.get('/api/dashboard', auth, async (req, res) => {
   try {
-    const scope = req.user.role === 'Admin' ? '' : 'WHERE t.assigned_to = ?';
-    const params = req.user.role === 'Admin' ? [] : [req.user.id];
+    const isAdmin = req.user.role === 'Admin';
+    const scope = isAdmin ? '' : 'WHERE t.assigned_to = $1';
+    const params = isAdmin ? [] : [req.user.id];
 
     const tasks = await all(
-      `SELECT 
-         t.*, 
-         p.name AS project_name, 
-         u.name AS assignee_name
+      `SELECT t.*, p.name AS project_name, u.name AS assignee_name
        FROM tasks t
        JOIN projects p ON p.id = t.project_id
        LEFT JOIN users u ON u.id = t.assigned_to
@@ -184,15 +131,12 @@ app.get('/api/dashboard', auth, async (req, res) => {
     );
 
     const today = new Date().toISOString().slice(0, 10);
-
     const counts = {
       totalTasks: tasks.length,
       todo: tasks.filter((t) => t.status === 'Todo').length,
       inProgress: tasks.filter((t) => t.status === 'In Progress').length,
       done: tasks.filter((t) => t.status === 'Done').length,
-      overdue: tasks.filter(
-        (t) => t.due_date && t.due_date < today && t.status !== 'Done'
-      ).length
+      overdue: tasks.filter((t) => t.due_date && t.due_date < today && t.status !== 'Done').length
     };
 
     res.json({ counts, tasks });
@@ -202,17 +146,15 @@ app.get('/api/dashboard', auth, async (req, res) => {
   }
 });
 
+// ── Projects ──────────────────────────────────────────────────────────────────
 app.get('/api/projects', auth, async (_req, res) => {
   try {
     const projects = await all(
-      `SELECT 
-         p.*, 
-         u.name AS owner_name
+      `SELECT p.*, u.name AS owner_name
        FROM projects p
        LEFT JOIN users u ON u.id = p.created_by
        ORDER BY p.created_at DESC`
     );
-
     res.json(projects);
   } catch (err) {
     console.error('Projects fetch error:', err);
@@ -223,21 +165,12 @@ app.get('/api/projects', auth, async (_req, res) => {
 app.post('/api/projects', auth, adminOnly, async (req, res) => {
   try {
     const { name, description, deadline, status } = req.body;
-
-    if (!name) {
-      return res.status(400).json({ message: 'Project name is required.' });
-    }
+    if (!name) return res.status(400).json({ message: 'Project name is required.' });
 
     const result = await run(
       `INSERT INTO projects (name, description, deadline, status, created_by)
-       VALUES (?, ?, ?, ?, ?)`,
-      [
-        name.trim(),
-        description || '',
-        deadline || null,
-        status || 'Active',
-        req.user.id
-      ]
+       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [name.trim(), description || '', deadline || null, status || 'Active', req.user.id]
     );
 
     const allUsers = await all('SELECT id FROM users');
@@ -245,13 +178,12 @@ app.post('/api/projects', auth, adminOnly, async (req, res) => {
 
     for (const id of uniqueIds) {
       await run(
-        'INSERT OR IGNORE INTO project_members (project_id, user_id) VALUES (?, ?)',
+        'INSERT INTO project_members (project_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
         [result.id, id]
       );
     }
 
-    const project = await get('SELECT * FROM projects WHERE id = ?', [result.id]);
-
+    const project = await get('SELECT * FROM projects WHERE id = $1', [result.id]);
     res.status(201).json(project);
   } catch (err) {
     console.error('Project create error:', err);
@@ -264,27 +196,16 @@ app.put('/api/projects/:id', auth, adminOnly, async (req, res) => {
     const { name, description, deadline, status, memberIds = [] } = req.body;
 
     await run(
-      `UPDATE projects
-       SET name = ?, description = ?, deadline = ?, status = ?
-       WHERE id = ?`,
-      [
-        name,
-        description || '',
-        deadline || null,
-        status || 'Active',
-        req.params.id
-      ]
+      `UPDATE projects SET name = $1, description = $2, deadline = $3, status = $4 WHERE id = $5`,
+      [name, description || '', deadline || null, status || 'Active', req.params.id]
     );
 
-    await run('DELETE FROM project_members WHERE project_id = ?', [req.params.id]);
+    await run('DELETE FROM project_members WHERE project_id = $1', [req.params.id]);
 
-    const uniqueIds = [
-      ...new Set([req.user.id, ...memberIds.map(Number).filter(Boolean)])
-    ];
-
+    const uniqueIds = [...new Set([req.user.id, ...memberIds.map(Number).filter(Boolean)])];
     for (const id of uniqueIds) {
       await run(
-        'INSERT OR IGNORE INTO project_members (project_id, user_id) VALUES (?, ?)',
+        'INSERT INTO project_members (project_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
         [req.params.id, id]
       );
     }
@@ -298,7 +219,7 @@ app.put('/api/projects/:id', auth, adminOnly, async (req, res) => {
 
 app.delete('/api/projects/:id', auth, adminOnly, async (req, res) => {
   try {
-    await run('DELETE FROM projects WHERE id = ?', [req.params.id]);
+    await run('DELETE FROM projects WHERE id = $1', [req.params.id]);
     res.json({ message: 'Project deleted.' });
   } catch (err) {
     console.error('Project delete error:', err);
@@ -306,19 +227,16 @@ app.delete('/api/projects/:id', auth, adminOnly, async (req, res) => {
   }
 });
 
+// ── Tasks ─────────────────────────────────────────────────────────────────────
 app.get('/api/tasks', auth, async (_req, res) => {
   try {
     const tasks = await all(
-      `SELECT 
-         t.*, 
-         p.name AS project_name, 
-         u.name AS assignee_name
+      `SELECT t.*, p.name AS project_name, u.name AS assignee_name
        FROM tasks t
        JOIN projects p ON p.id = t.project_id
        LEFT JOIN users u ON u.id = t.assigned_to
        ORDER BY t.created_at DESC`
     );
-
     res.json(tasks);
   } catch (err) {
     console.error('Tasks fetch error:', err);
@@ -328,39 +246,18 @@ app.get('/api/tasks', auth, async (_req, res) => {
 
 app.post('/api/tasks', auth, adminOnly, async (req, res) => {
   try {
-    const {
-      title,
-      description,
-      projectId,
-      assignedTo,
-      status,
-      priority,
-      dueDate
-    } = req.body;
-
-    if (!title || !projectId) {
-      return res.status(400).json({
-        message: 'Task title and project are required.'
-      });
-    }
+    const { title, description, projectId, assignedTo, status, priority, dueDate } = req.body;
+    if (!title || !projectId)
+      return res.status(400).json({ message: 'Task title and project are required.' });
 
     const result = await run(
-      `INSERT INTO tasks 
-       (title, description, project_id, assigned_to, status, priority, due_date)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        title.trim(),
-        description || '',
-        projectId,
-        assignedTo || null,
-        status || 'Todo',
-        priority || 'Medium',
-        dueDate || null
-      ]
+      `INSERT INTO tasks (title, description, project_id, assigned_to, status, priority, due_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [title.trim(), description || '', projectId, assignedTo || null,
+       status || 'Todo', priority || 'Medium', dueDate || null]
     );
 
-    const task = await get('SELECT * FROM tasks WHERE id = ?', [result.id]);
-
+    const task = await get('SELECT * FROM tasks WHERE id = $1', [result.id]);
     res.status(201).json(task);
   } catch (err) {
     console.error('Task create error:', err);
@@ -370,55 +267,25 @@ app.post('/api/tasks', auth, adminOnly, async (req, res) => {
 
 app.put('/api/tasks/:id', auth, async (req, res) => {
   try {
-    const existing = await get('SELECT * FROM tasks WHERE id = ?', [req.params.id]);
+    const existing = await get('SELECT * FROM tasks WHERE id = $1', [req.params.id]);
+    if (!existing) return res.status(404).json({ message: 'Task not found.' });
 
-    if (!existing) {
-      return res.status(404).json({ message: 'Task not found.' });
-    }
-
-    if (req.user.role !== 'Admin' && existing.assigned_to !== req.user.id) {
-      return res.status(403).json({
-        message: 'You can only update your assigned tasks.'
-      });
-    }
+    if (req.user.role !== 'Admin' && existing.assigned_to !== req.user.id)
+      return res.status(403).json({ message: 'You can only update your assigned tasks.' });
 
     if (req.user.role === 'Admin') {
-      const {
-        title,
-        description,
-        projectId,
-        assignedTo,
-        status,
-        priority,
-        dueDate
-      } = req.body;
-
+      const { title, description, projectId, assignedTo, status, priority, dueDate } = req.body;
       await run(
-        `UPDATE tasks
-         SET title = ?, description = ?, project_id = ?, assigned_to = ?, status = ?, priority = ?, due_date = ?
-         WHERE id = ?`,
-        [
-          title,
-          description || '',
-          projectId,
-          assignedTo || null,
-          status,
-          priority,
-          dueDate || null,
-          req.params.id
-        ]
+        `UPDATE tasks SET title=$1, description=$2, project_id=$3, assigned_to=$4,
+         status=$5, priority=$6, due_date=$7 WHERE id=$8`,
+        [title, description || '', projectId, assignedTo || null,
+         status, priority, dueDate || null, req.params.id]
       );
     } else {
       const { status } = req.body;
-
-      if (!['Todo', 'In Progress', 'Done'].includes(status)) {
+      if (!['Todo', 'In Progress', 'Done'].includes(status))
         return res.status(400).json({ message: 'Invalid status.' });
-      }
-
-      await run(
-        'UPDATE tasks SET status = ? WHERE id = ?',
-        [status, req.params.id]
-      );
+      await run('UPDATE tasks SET status=$1 WHERE id=$2', [status, req.params.id]);
     }
 
     res.json({ message: 'Task updated.' });
@@ -430,7 +297,7 @@ app.put('/api/tasks/:id', auth, async (req, res) => {
 
 app.delete('/api/tasks/:id', auth, adminOnly, async (req, res) => {
   try {
-    await run('DELETE FROM tasks WHERE id = ?', [req.params.id]);
+    await run('DELETE FROM tasks WHERE id = $1', [req.params.id]);
     res.json({ message: 'Task deleted.' });
   } catch (err) {
     console.error('Task delete error:', err);
@@ -438,11 +305,15 @@ app.delete('/api/tasks/:id', auth, adminOnly, async (req, res) => {
   }
 });
 
+// ── SPA fallback — must be LAST ───────────────────────────────────────────────
+app.get('*', (_req, res) => {
+  res.sendFile(path.join(frontendDist, 'index.html'));
+});
+
+// ── Start ─────────────────────────────────────────────────────────────────────
 initDb()
   .then(() => {
-    app.listen(PORT, () => {
-      console.log(`Projectopia API running on port ${PORT}`);
-    });
+    app.listen(PORT, () => console.log(`Projectopia API running on port ${PORT}`));
   })
   .catch((err) => {
     console.error('Database initialization failed:', err);
