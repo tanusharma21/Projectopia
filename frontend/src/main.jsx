@@ -46,7 +46,7 @@ function priorityChip(priority) {
 function AuthScreen({ onAuth }) {
   const [mode, setMode] = useState('login');
   const [form, setForm] = useState({
-    name: '', email: '', password: '', role: 'Member',
+    name: '', email: '', password: '',
     employmentType: 'Employee', staffId: '', accessCode: ''
   });
   const [error, setError] = useState('');
@@ -84,17 +84,15 @@ function AuthScreen({ onAuth }) {
           <input placeholder="Password" type="password" value={form.password} onChange={e => upd('password', e.target.value)} required />
           {mode === 'signup' && (
             <>
-              <div className="row">
-                <select value={form.role} onChange={e => upd('role', e.target.value)}>
-                  <option>Member</option><option>Admin</option>
-                </select>
-                <select value={form.employmentType} onChange={e => upd('employmentType', e.target.value)}>
-                  <option>Employee</option><option>Intern</option>
-                </select>
-              </div>
+              <select value={form.employmentType} onChange={e => upd('employmentType', e.target.value)}>
+                <option>Employee</option><option>Intern</option>
+              </select>
               <input placeholder="Employee / Intern ID" value={form.staffId} onChange={e => upd('staffId', e.target.value)} required />
               <input placeholder="Organization access code" value={form.accessCode} onChange={e => upd('accessCode', e.target.value)} required />
-              <p className="hint">Local access code: PROJECTOPIA-2026. Change in backend/.env for production.</p>
+              <p className="hint">
+                The first account created on a fresh install becomes Admin automatically.
+                Everyone after that starts as a Member — an Admin can promote you from the Team page.
+              </p>
             </>
           )}
           {error && <p className="error">{error}</p>}

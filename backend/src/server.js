@@ -55,22 +55,26 @@ app.get('/api/health', (_req, res) => res.json({ status: 'ok', app: 'Projectopia
 // ── Auth ──────────────────────────────────────────────────────────────────────
 app.post('/api/auth/signup', async (req, res) => {
   try {
-    const { name, email, password, role, employmentType, staffId, accessCode } = req.body;
+    const { name, email, password, employmentType, staffId, accessCode } = req.body;
 
-    if (!name || !email || !password || !role || !employmentType || !staffId || !accessCode)
+    if (!name || !email || !password || !employmentType || !staffId || !accessCode)
       return res.status(400).json({ message: 'All signup fields are required.' });
 
     if (accessCode !== ACCESS_CODE)
       return res.status(403).json({ message: 'Only authorized employees and interns can create an account.' });
-
-    if (!['Admin', 'Member'].includes(role))
-      return res.status(400).json({ message: 'Invalid role selected.' });
 
     if (!['Employee', 'Intern'].includes(employmentType))
       return res.status(400).json({ message: 'Only employees and interns can register.' });
 
     if (password.length < 6)
       return res.status(400).json({ message: 'Password must be at least 6 characters.' });
+
+    // The role is decided by the server, never by the client:
+    // the very first account created becomes Admin (initial setup), and every
+    // account after that starts as a Member. An existing Admin can promote
+    // someone later via PUT /api/users/:id/role.
+    const { count } = await get('SELECT COUNT(*)::int AS count FROM users');
+    const role = count === 0 ? 'Admin' : 'Member';
 
     const hashed = await bcrypt.hash(password, 10);
 
@@ -118,6 +122,20 @@ app.get('/api/users', auth, async (_req, res) => {
   } catch (err) {
     console.error('Users fetch error:', err);
     res.status(500).json({ message: 'Failed to fetch users.' });
+  }
+});
+
+app.put('/api/users/:id/role', auth, adminOnly, async (req, res) => {
+  try {
+    const { role } = req.body;
+    if (!['Admin', 'Member'].includes(role))
+      return res.status(400).json({ message: 'Invalid role.' });
+
+    await run('UPDATE users SET role = $1 WHERE id = $2', [role, req.params.id]);
+    res.json({ message: 'Role updated.' });
+  } catch (err) {
+    console.error('Role update error:', err);
+    res.status(500).json({ message: 'Failed to update role.' });
   }
 });
 
