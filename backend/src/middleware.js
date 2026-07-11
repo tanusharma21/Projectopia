@@ -6,7 +6,7 @@ export function auth(req, res, next) {
   if (!token) return res.status(401).json({ message: 'Authentication required.' });
 
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET || 'projectopia_secret');
+    req.user = jwt.verify(token, process.env.JWT_SECRET);
     next();
   } catch {
     return res.status(401).json({ message: 'Session expired. Please sign in again.' });

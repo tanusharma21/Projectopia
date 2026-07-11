@@ -15,8 +15,15 @@ const __dirname = path.dirname(__filename);
 const app = express();  // ← must come FIRST before any app.use()
 
 const PORT = process.env.PORT || 5000;
-const JWT_SECRET = process.env.JWT_SECRET || 'projectopia_secret';
+const JWT_SECRET = process.env.JWT_SECRET;
 const ACCESS_CODE = process.env.ACCESS_CODE || 'PROJECTOPIA-2026';
+
+// Refuse to start with no signing secret instead of silently falling back to a
+// hardcoded value that would otherwise sit in public source code.
+if (!JWT_SECRET) {
+  console.error('FATAL: JWT_SECRET environment variable is not set. Set it in your .env file (see .env.example).');
+  process.exit(1);
+}
 
 app.use(cors());
 app.use(express.json());
