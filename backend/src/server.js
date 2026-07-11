@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import rateLimit from 'express-rate-limit';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import path from 'path';
@@ -32,6 +33,16 @@ app.use(express.json());
 const frontendDist = path.join(__dirname, '../../frontend/dist');
 app.use(express.static(frontendDist));
 
+// ── Rate limiting ─────────────────────────────────────────────────────────────
+// Limits brute-force login attempts and access-code guessing on signup.
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 10,                  // 10 attempts per IP per window
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many attempts. Please try again in a few minutes.' }
+});
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const signToken = (user) =>
   jwt.sign(
@@ -53,7 +64,7 @@ const publicUser = (u) => ({
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', app: 'Projectopia' }));
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
-app.post('/api/auth/signup', async (req, res) => {
+app.post('/api/auth/signup', authLimiter, async (req, res) => {
   try {
     const { name, email, password, employmentType, staffId, accessCode } = req.body;
 
@@ -94,7 +105,7 @@ app.post('/api/auth/signup', async (req, res) => {
   }
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', authLimiter, async (req, res) => {
   try {
     const { email, password } = req.body;
     if (!email || !password)
