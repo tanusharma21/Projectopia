@@ -11,9 +11,9 @@ Projectopia is a professional full-stack team task manager for verified employee
 - Project creation and team assignment
 - Task creation, assignment, priority, due date, and status tracking
 - Dashboard cards for total, in-progress, completed, and overdue tasks
-- SQLite database for local use
+- PostgreSQL database (Railway-managed in production, local/Neon Postgres in development)
 
-## Local access code
+## Database Schema
 
 Use this code during signup:
 
