@@ -65,6 +65,10 @@ After login, the sidebar opens different pages:
 - Team
 - Management, visible only to Admin users
 
+## License
+
+MIT — see [LICENSE](./LICENSE).
+
 ## Notes
 
 - Do not use `npm start` in the frontend. This frontend uses Vite, so use `npm run dev`.

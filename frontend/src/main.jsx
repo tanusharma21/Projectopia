@@ -523,7 +523,7 @@ function ManagementPage({ projects, users, projectForm, setProjectForm, taskForm
 }
 
 /* ─── TEAM ───────────────────────────────────────────────────── */
-function TeamPage({ users }) {
+function TeamPage({ users, isAdmin, currentUserId, onChangeRole }) {
   return (
     <>
       <PageHeader title="Team" />
@@ -537,9 +537,18 @@ function TeamPage({ users }) {
                 <div className="team-info">
                   <h3>{u.name}</h3>
                   <p>{u.email}</p>
-                  <div style={{ display: 'flex', gap: '6px' }}>
+                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
                     <span className={u.role === 'Admin' ? 'chip chip-purple' : 'chip chip-blue'}>{u.role}</span>
                     <span className="chip chip-gray">{u.employment_type}</span>
+                    {isAdmin && u.id !== currentUserId && (
+                      <button
+                        type="button"
+                        onClick={() => onChangeRole(u.id, u.role === 'Admin' ? 'Member' : 'Admin')}
+                        style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '4px 10px', fontSize: '12px', color: 'var(--text-2)', background: 'var(--bg-3)', cursor: 'pointer' }}
+                      >
+                        {u.role === 'Admin' ? 'Demote to Member' : 'Promote to Admin'}
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -613,6 +622,7 @@ function App() {
   };
   const deleteTask = async id => { await request(`/tasks/${id}`, { method: 'DELETE' }); loadAll(); };
   const deleteProject = async id => { await request(`/projects/${id}`, { method: 'DELETE' }); loadAll(); };
+  const changeRole = async (id, role) => { await request(`/users/${id}/role`, { method: 'PUT', body: JSON.stringify({ role }) }); loadAll(); };
 
   if (!user) return <AuthScreen onAuth={setUser} />;
 
@@ -630,7 +640,7 @@ function App() {
       return <ProjectsPage projects={projects} isAdmin={isAdmin} deleteProject={deleteProject} onSelect={setSelectedProject} />;
     }
     if (activePage === 'tasks') return <TasksPage tasks={tasks} isAdmin={isAdmin} updateTaskStatus={updateTaskStatus} deleteTask={deleteTask} user={user} />;
-    if (activePage === 'team') return <TeamPage users={users} />;
+    if (activePage === 'team') return <TeamPage users={users} isAdmin={isAdmin} currentUserId={user.id} onChangeRole={changeRole} />;
     if (activePage === 'management' && isAdmin)
       return <ManagementPage projects={projects} users={users} projectForm={projectForm} setProjectForm={setProjectForm} taskForm={taskForm} setTaskForm={setTaskForm} createProject={createProject} createTask={createTask} updateProject={updateProject} />;
     return <DashboardPage dashboard={dashboard} tasks={tasks} user={user} />;
