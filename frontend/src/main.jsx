@@ -432,8 +432,9 @@ function SingleSelectDropdown({ users, selectedId, onSelect }) {
 }
 
 /* ─── MANAGEMENT ─────────────────────────────────────────────── */
-function ManagementPage({ projects, users, projectForm, setProjectForm, taskForm, setTaskForm, createProject, createTask, updateProject }) {
+function ManagementPage({ projects, users, tasks, projectForm, setProjectForm, taskForm, setTaskForm, createProject, createTask, updateProject, updateTask }) {
   const [editingProject, setEditingProject] = useState(null);
+  const [editingTask, setEditingTask] = useState(null);
 
   const toggleMember = id => {
     const cur = (projectForm.memberIds || []).map(String);
@@ -443,11 +444,34 @@ function ManagementPage({ projects, users, projectForm, setProjectForm, taskForm
 
   const startEdit = p => {
     setEditingProject(p.id);
-    setProjectForm({ name: p.name, description: p.description || '', deadline: p.deadline || '', status: p.status, memberIds: [] });
+    setProjectForm({
+      name: p.name,
+      description: p.description || '',
+      deadline: p.deadline || '',
+      status: p.status,
+      memberIds: (p.member_ids || []).map(String)
+    });
   };
   const cancelEdit = () => {
     setEditingProject(null);
     setProjectForm({ name: '', description: '', deadline: '', status: 'Active', memberIds: [] });
+  };
+
+  const startEditTask = t => {
+    setEditingTask(t.id);
+    setTaskForm({
+      title: t.title,
+      description: t.description || '',
+      projectId: String(t.project_id),
+      assignedTo: t.assigned_to ? String(t.assigned_to) : '',
+      status: t.status,
+      priority: t.priority,
+      dueDate: t.due_date || ''
+    });
+  };
+  const cancelEditTask = () => {
+    setEditingTask(null);
+    setTaskForm({ title: '', description: '', projectId: '', assignedTo: '', status: 'Todo', priority: 'Medium', dueDate: '' });
   };
 
   return (
@@ -474,8 +498,8 @@ function ManagementPage({ projects, users, projectForm, setProjectForm, taskForm
           </div>
         </form>
 
-        <form className="panel" onSubmit={createTask}>
-          <h2>New Task</h2>
+        <form className="panel" onSubmit={editingTask ? (e) => updateTask(e, editingTask, cancelEditTask) : createTask}>
+          <h2>{editingTask ? 'Edit Task' : 'New Task'}</h2>
           <input placeholder="Task title" value={taskForm.title} onChange={e => setTaskForm({ ...taskForm, title: e.target.value })} required />
           <textarea placeholder="Task description" value={taskForm.description} onChange={e => setTaskForm({ ...taskForm, description: e.target.value })} />
           <select value={taskForm.projectId} onChange={e => setTaskForm({ ...taskForm, projectId: e.target.value })} required>
@@ -495,7 +519,10 @@ function ManagementPage({ projects, users, projectForm, setProjectForm, taskForm
             </select>
             <input type="date" value={taskForm.dueDate} onChange={e => setTaskForm({ ...taskForm, dueDate: e.target.value })} />
           </div>
-          <button className="primary">Create Task</button>
+          <div className="row" style={{ marginTop: '4px' }}>
+            <button className="primary">{editingTask ? 'Update Task' : 'Create Task'}</button>
+            {editingTask && <button type="button" onClick={cancelEditTask} style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '10px', color: 'var(--text-2)', background: 'var(--bg-3)', fontSize: '14px' }}>Cancel</button>}
+          </div>
         </form>
       </div>
 
@@ -510,6 +537,7 @@ function ManagementPage({ projects, users, projectForm, setProjectForm, taskForm
                   <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
                     <span className={statusChip(p.status)}>{p.status}</span>
                     {p.deadline && <span style={{ fontSize: '12px', color: 'var(--text-3)' }}>{p.deadline}</span>}
+                    <span style={{ fontSize: '12px', color: 'var(--text-3)' }}>{(p.member_ids || []).length} members</span>
                   </div>
                 </div>
                 <button type="button" onClick={() => startEdit(p)} style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '6px 14px', color: 'var(--text-2)', background: 'var(--bg-4)', fontSize: '13px', cursor: 'pointer', transition: 'all 0.15s' }}>Edit</button>
@@ -517,6 +545,27 @@ function ManagementPage({ projects, users, projectForm, setProjectForm, taskForm
             ))}
           </div>
         ) : <p className="empty-text">No projects yet.</p>}
+      </div>
+
+      <div className="panel">
+        <div className="panel-head"><h2>Existing Tasks</h2><span>{tasks.length} tasks</span></div>
+        {tasks.length ? (
+          <div className="compact-list">
+            {tasks.map(t => (
+              <div key={t.id}>
+                <div>
+                  <strong>{t.title}</strong>
+                  <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
+                    <span className={statusChip(t.status)}>{t.status}</span>
+                    <span className={priorityChip(t.priority)}>{t.priority}</span>
+                    <span style={{ fontSize: '12px', color: 'var(--text-3)' }}>{t.project_name} · {t.assignee_name || 'Unassigned'}</span>
+                  </div>
+                </div>
+                <button type="button" onClick={() => startEditTask(t)} style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '6px 14px', color: 'var(--text-2)', background: 'var(--bg-4)', fontSize: '13px', cursor: 'pointer', transition: 'all 0.15s' }}>Edit</button>
+              </div>
+            ))}
+          </div>
+        ) : <p className="empty-text">No tasks yet.</p>}
       </div>
     </>
   );
@@ -620,6 +669,12 @@ function App() {
     await request(`/tasks/${task.id}`, { method: 'PUT', body: JSON.stringify(body) });
     loadAll();
   };
+  const updateTask = async (e, id, onDone) => {
+    e.preventDefault(); setMessage('');
+    await request(`/tasks/${id}`, { method: 'PUT', body: JSON.stringify(taskForm) });
+    setTaskForm({ title: '', description: '', projectId: '', assignedTo: '', status: 'Todo', priority: 'Medium', dueDate: '' });
+    setMessage('Task updated.'); onDone(); loadAll();
+  };
   const deleteTask = async id => { await request(`/tasks/${id}`, { method: 'DELETE' }); loadAll(); };
   const deleteProject = async id => { await request(`/projects/${id}`, { method: 'DELETE' }); loadAll(); };
   const changeRole = async (id, role) => { await request(`/users/${id}/role`, { method: 'PUT', body: JSON.stringify({ role }) }); loadAll(); };
@@ -642,7 +697,7 @@ function App() {
     if (activePage === 'tasks') return <TasksPage tasks={tasks} isAdmin={isAdmin} updateTaskStatus={updateTaskStatus} deleteTask={deleteTask} user={user} />;
     if (activePage === 'team') return <TeamPage users={users} isAdmin={isAdmin} currentUserId={user.id} onChangeRole={changeRole} />;
     if (activePage === 'management' && isAdmin)
-      return <ManagementPage projects={projects} users={users} projectForm={projectForm} setProjectForm={setProjectForm} taskForm={taskForm} setTaskForm={setTaskForm} createProject={createProject} createTask={createTask} updateProject={updateProject} />;
+      return <ManagementPage projects={projects} users={users} tasks={tasks} projectForm={projectForm} setProjectForm={setProjectForm} taskForm={taskForm} setTaskForm={setTaskForm} createProject={createProject} createTask={createTask} updateProject={updateProject} updateTask={updateTask} />;
     return <DashboardPage dashboard={dashboard} tasks={tasks} user={user} />;
   };
 
