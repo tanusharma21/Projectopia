@@ -186,9 +186,14 @@ app.get('/api/dashboard', auth, async (req, res) => {
 app.get('/api/projects', auth, async (_req, res) => {
   try {
     const projects = await all(
-      `SELECT p.*, u.name AS owner_name
+      `SELECT p.*, u.name AS owner_name,
+        COALESCE(
+          array_agg(pm.user_id) FILTER (WHERE pm.user_id IS NOT NULL), '{}'
+        ) AS member_ids
        FROM projects p
        LEFT JOIN users u ON u.id = p.created_by
+       LEFT JOIN project_members pm ON pm.project_id = p.id
+       GROUP BY p.id, u.name
        ORDER BY p.created_at DESC`
     );
     res.json(projects);
